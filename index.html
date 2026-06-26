@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Lägeskartan: var i organisationen och i vilket läge ett samtal befinner sig</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Carlito:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F2F4F6;
+    --card:#FFFFFF;
+    --ink:#15171A;
+    --ink-2:#414B54;
+    --ink-3:#6B7680;
+    --line:#D7DDE2;
+    --line-strong:#BAC2CA;
+
+    /* FMV-logotypens färger */
+    --blue:#0057B8;   --blue-d:#00478F;
+    --yellow:#FFD100;
+    --red:#C8102E;
+
+    /* Teknisk höjd i FMV:s palett: Verksamhet=blå, Arkitektur=grafit, Implementation=gul */
+    --v-bg:#E1ECF8;  --v-bd:#AAC8EC;  --v-tx:#00478F;  --v-dot:#0057B8;
+    --a-bg:#E7EAEE;  --a-bd:#BCC4CD;  --a-tx:#384049;  --a-dot:#5B6671;
+    --k-bg:#FFF0B8;  --k-bd:#F1D24E;  --k-tx:#7A5800;  --k-dot:#E0AC00;
+
+    --signal:#C8102E; /* FMV-röd: markeringar, fokus */
+    --radius:3px;
+    --shadow:0 1px 2px rgba(21,23,26,.06);
+  }
+
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    font-family:"Calibri","Carlito",system-ui,-apple-system,sans-serif;
+    background:var(--paper);
+    color:var(--ink);
+    line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+  }
+  .mono{font-family:"Consolas",ui-monospace,monospace;}
+
+  .wrap{max-width:1280px;margin:0 auto;padding:34px 30px 80px;}
+
+  /* ---- Header ---- */
+  header.masthead{margin-bottom:26px;}
+  .kicker{
+    font-family:"Calibri","Carlito",system-ui,sans-serif;
+    font-size:11.5px;letter-spacing:.18em;text-transform:uppercase;
+    color:var(--ink-3);margin:0 0 12px;
+    display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  }
+  .kicker::before{content:"";width:26px;height:2px;background:var(--blue);display:inline-block;}
+  h1{
+    font-size:clamp(30px,4.6vw,46px);
+    font-weight:700;letter-spacing:-.02em;line-height:1.02;
+    margin:0 0 14px;
+  }
+  .thesis{
+    font-size:clamp(15.5px,1.7vw,18px);
+    color:var(--ink-2);max-width:62ch;margin:0;font-weight:400;
+  }
+  .thesis b{color:var(--ink);font-weight:600;}
+
+  .uses{
+    font-size:14px;color:var(--ink-2);max-width:66ch;margin:14px 0 0;line-height:1.55;
+    padding-top:12px;border-top:1px solid var(--line);
+  }
+  .uses b{color:var(--ink);font-weight:600;}
+
+  .gradekey{
+    display:flex;flex-wrap:wrap;align-items:center;gap:7px 16px;margin:0 0 12px;
+    font-size:12.5px;color:var(--ink-2);
+  }
+  .gradekey[hidden]{display:none;}
+  .gk{display:inline-flex;align-items:center;gap:7px;}
+  .gk-dot{width:11px;height:11px;border-radius:50%;flex:none;border:1px solid rgba(0,0,0,.18);}
+  .gk-dot.d-g{background:#3FA45B;}
+  .gk-dot.d-y{background:#E8B53D;}
+  .gk-dot.d-r{background:#CF4A38;}
+  .gk-note{flex-basis:100%;color:var(--ink-3);font-style:italic;}
+
+  /* ---- Axis explainer + legend ---- */
+  .meta{
+    display:grid;grid-template-columns:1.35fr 1fr;gap:18px;
+    margin:26px 0 22px;
+  }
+  @media (max-width:860px){.meta{grid-template-columns:1fr;}}
+  .panel{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    padding:16px 18px;
+  }
+  .panel h2{
+    font-family:"Calibri","Carlito",system-ui,sans-serif;
+    font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-3);
+    margin:0 0 12px;font-weight:600;
+  }
+  .axis-row{display:flex;gap:14px;align-items:baseline;margin:9px 0;}
+  .axis-tag{
+    font-family:"Calibri","Carlito",system-ui,sans-serif;font-size:11px;font-weight:700;
+    color:var(--blue-d);background:#E1ECF8;border:1px solid var(--v-bd);
+    border-radius:var(--radius);padding:2px 7px;white-space:nowrap;flex:none;min-width:78px;text-align:center;
+  }
+  .axis-row p{margin:0;font-size:13.5px;color:var(--ink-2);}
+  .axis-row p b{color:var(--ink);font-weight:600;}
+
+  .legend-item{display:flex;gap:11px;align-items:flex-start;margin:11px 0;}
+  .swatch{
+    flex:none;width:26px;height:26px;border-radius:var(--radius);border:1px solid;
+    display:flex;align-items:center;justify-content:center;
+    font-family:"Calibri","Carlito",system-ui,sans-serif;font-size:12px;font-weight:600;margin-top:1px;
+  }
+  .sw-v{background:var(--v-bg);border-color:var(--v-bd);color:var(--v-tx);}
+  .sw-a{background:var(--a-bg);border-color:var(--a-bd);color:var(--a-tx);}
+  .sw-k{background:var(--k-bg);border-color:var(--k-bd);color:var(--k-tx);}
+  .legend-item .lt{font-size:13.5px;}
+  .legend-item .lt b{display:block;color:var(--ink);font-weight:600;font-size:13.5px;}
+  .legend-item .lt span{color:var(--ink-2);}
+
+  .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 14px;}
+  .hint{font-size:13px;color:var(--ink-3);}
+  .hint .mono{color:var(--ink-2);}
+  button.print-btn{
+    font-family:"Calibri","Carlito",system-ui,sans-serif;font-size:12px;font-weight:600;letter-spacing:.01em;
+    background:transparent;color:var(--ink-3);border:none;border-radius:var(--radius);
+    padding:6px 9px;cursor:pointer;transition:.15s;
+  }
+  button.print-btn:hover{color:var(--ink);background:#EAEDF0;}
+  button.print-btn:focus-visible{outline:2px solid var(--signal);outline-offset:2px;}
+
+  .modebar{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 6px;}
+  .modebtn{
+    font-family:"Calibri","Carlito",sans-serif;font-size:13px;font-weight:600;
+    background:var(--card);color:var(--ink-2);border:1px solid var(--line);
+    border-radius:var(--radius);padding:8px 14px;cursor:pointer;transition:.14s;
+  }
+  .modebtn:hover{border-color:var(--line-strong);color:var(--ink);}
+  .modebtn.active{background:var(--blue);color:#fff;border-color:var(--blue);}
+  .modebtn:focus-visible{outline:2px solid var(--signal);outline-offset:2px;}
+  .modebtn.clear-pins{margin-left:auto;background:transparent;color:var(--signal);border-color:#E7C3B8;}
+  .modebtn.clear-pins:hover{background:#FBEFEB;}
+  .mode-hint{font-size:13px;color:var(--ink-3);margin:0 0 12px;}
+
+  .cell.m-lage{cursor:pointer;}
+  .cell.m-lage .coord{opacity:.5;}
+  .cell.m-lage .chip{opacity:.42;}
+  .cell.pinned{box-shadow:inset 0 0 0 2px var(--signal) !important;background:#FCF3F0;}
+  .cell.pinned .chip{opacity:1;}
+  .cell.pinned::after{
+    content:"● HÄR";position:absolute;top:7px;left:9px;
+    font-family:"Calibri","Carlito",system-ui,sans-serif;font-size:9px;font-weight:600;letter-spacing:.1em;color:var(--signal);
+  }
+
+
+  .cell-top{display:flex;align-items:center;gap:8px;min-height:18px;margin-bottom:1px;}
+  .cstat{
+    width:16px;height:16px;border-radius:50%;flex:none;cursor:pointer;
+    border:1.5px solid var(--line-strong);background:#fff;transition:transform .12s;
+  }
+  .cstat:hover{transform:scale(1.18);}
+  .cstat.g-g{background:#3FA45B;border-color:#2E7D45;}
+  .cstat.g-y{background:#E8B53D;border-color:#C8961F;}
+  .cstat.g-r{background:#CF4A38;border-color:#A23B2C;}
+
+  body.capturing .toolbar,
+  body.capturing .modebar,
+  body.capturing .mode-hint,
+  body.capturing .swipe-hint{display:none !important;}
+
+  /* ---- Grid ---- */
+  .grid{
+    display:grid;
+    grid-template-columns:200px 1fr 1fr 1fr;
+    border:1px solid var(--line-strong);
+    border-radius:var(--radius);
+    background:var(--line);
+    gap:1px;
+  }
+  .grid-scroll{overflow-x:auto;overflow-y:visible;-webkit-overflow-scrolling:touch;}
+  .swipe-hint{display:none;}
+  @media (max-width:820px){
+    .swipe-hint{display:block;font-family:"Calibri","Carlito",system-ui,sans-serif;font-size:11px;color:var(--ink-3);letter-spacing:.04em;margin:2px 0 8px;text-align:right;}
+    .grid{min-width:660px;grid-template-columns:148px 1fr 1fr 1fr;}
+    .cap.corner,.cap.rowlabel{position:sticky;left:0;z-index:4;box-shadow:2px 0 6px rgba(21,33,43,.10);}
+  }
+  @media (hover:none){.cell .coord{opacity:.5;}}
+  .cap{background:var(--card);padding:12px 14px;}
+  .corner{
+    display:flex;flex-direction:column;justify-content:flex-end;
+    gap:2px;
+  }
+  .corner .c-y{font-family:"Calibri","Carlito",system-ui,sans-serif;font-size:10.5px;letter-spacing:.12em;color:var(--ink-3);text-transform:uppercase;}
+  .corner .c-x{font-size:12px;color:var(--ink-2);}
+  .colhead{display:flex;flex-direction:column;gap:3px;}
+  .colhead .ch-code{font-family:"Consolas",ui-monospace,monospace;font-size:11px;font-weight:600;color:var(--ink-3);letter-spacing:.1em;}
+  .colhead .ch-name{font-size:16px;font-weight:600;color:var(--ink);letter-spacing:-.01em;}
+  .colhead .ch-gloss{font-size:12px;color:var(--ink-2);line-height:1.35;}
+  .colhead.x-a{background:linear-gradient(180deg,#EAF0F7,var(--card));}
+  .colhead.x-c{background:linear-gradient(180deg,#EDEFF2,var(--card));}
+
+  .rowlabel{display:flex;flex-direction:column;gap:3px;justify-content:center;background:var(--card);padding:13px 14px;}
+  .rowlabel .rl-top{display:flex;align-items:baseline;gap:8px;}
+  .rowlabel .rl-code{font-family:"Consolas",ui-monospace,monospace;font-size:10.5px;font-weight:600;color:#fff;background:var(--blue);border-radius:3px;padding:1px 5px;letter-spacing:.08em;}
+  .rowlabel .rl-name{font-size:14.5px;font-weight:600;color:var(--ink);letter-spacing:-.01em;min-width:0;overflow-wrap:break-word;}
+  .rowlabel .rl-gloss{font-size:11.5px;color:var(--ink-2);line-height:1.35;overflow-wrap:break-word;}
+
+  .cell{
+    background:var(--card);padding:10px 11px;min-height:96px;
+    display:flex;flex-direction:column;gap:6px;
+    cursor:pointer;position:relative;
+    border:none;text-align:left;width:100%;font:inherit;color:inherit;
+    transition:background .14s, box-shadow .14s;
+  }
+  .cell:hover{background:#fff;box-shadow:inset 0 0 0 2px var(--line-strong);z-index:2;}
+  .cell:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--ink);z-index:3;}
+  .cell.col-a{background:linear-gradient(180deg,rgba(231,236,241,.5),var(--card));}
+  .cell.col-c{background:linear-gradient(180deg,rgba(237,239,242,.55),var(--card));}
+  .cell .coord{
+    position:absolute;top:7px;right:8px;
+    font-family:"Calibri","Carlito",system-ui,sans-serif;font-size:9.5px;color:var(--ink-3);
+    opacity:0;transition:opacity .14s;
+  }
+  .cell:hover .coord,.cell:focus-visible .coord{opacity:1;}
+  .cell.sparse{background:repeating-linear-gradient(135deg,var(--card),var(--card) 7px,#F3F5F7 7px,#F3F5F7 8px);}
+
+  .chip{
+    display:inline-flex;align-items:center;gap:6px;
+    font-size:11.5px;line-height:1.25;font-weight:500;
+    border:1px solid;border-radius:5px;padding:4px 7px 4px 6px;
+  }
+  .chip .cd{width:7px;height:7px;border-radius:50%;flex:none;}
+  .chip-v{background:var(--v-bg);border-color:var(--v-bd);color:var(--v-tx);} .chip-v .cd{background:var(--v-dot);}
+  .chip-a{background:var(--a-bg);border-color:var(--a-bd);color:var(--a-tx);} .chip-a .cd{background:var(--a-dot);}
+  .chip-k{background:var(--k-bg);border-color:var(--k-bd);color:var(--k-tx);} .chip-k .cd{background:var(--k-dot);}
+
+  .tier-div{display:flex;align-items:center;gap:6px;margin:4px 0 1px;width:100%;}
+  .tier-div::before,.tier-div::after{content:"";flex:1;height:1px;background:var(--line-strong);}
+  .tier-div span{font-family:"Calibri","Carlito",system-ui,sans-serif;font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3);white-space:nowrap;}
+  .tier{display:flex;flex-direction:column;gap:6px;}
+  .tier-empty{font-family:"Calibri","Carlito",system-ui,sans-serif;font-size:13px;line-height:1;color:var(--ink-3);opacity:.4;padding:2px 2px;}
+
+  /* ---- Detail panel ---- */
+  .scrim{
+    position:fixed;inset:0;background:rgba(21,33,43,.28);
+    opacity:0;visibility:hidden;transition:opacity .2s;z-index:40;
+  }
+  .scrim.open{opacity:1;visibility:visible;}
+  .detail{
+    position:fixed;top:0;right:0;height:100%;width:min(430px,92vw);
+    background:#fff;z-index:50;box-shadow:-18px 0 50px rgba(21,33,43,.18);
+    transform:translateX(100%);transition:transform .26s cubic-bezier(.4,0,.2,1);
+    display:flex;flex-direction:column;
+  }
+  .detail.open{transform:translateX(0);}
+  .detail-head{padding:22px 24px 18px;border-bottom:1px solid var(--line);position:relative;}
+  .detail-coord{
+    font-family:"Calibri","Carlito",system-ui,sans-serif;font-size:12px;font-weight:700;
+    color:#fff;background:var(--blue);border-radius:var(--radius);padding:4px 9px;display:inline-block;letter-spacing:.06em;
+  }
+  .detail-title{font-size:21px;font-weight:700;letter-spacing:-.01em;margin:14px 0 4px;line-height:1.15;}
+  .detail-sub{font-size:13px;color:var(--ink-2);margin:0;}
+  .detail-sub:empty{display:none;}
+  .d-split{margin:9px 0 0;font-size:13px;color:var(--ink-2);line-height:1.45;}
+  .d-empty{color:var(--ink-3);font-size:13px;margin:0;}
+  .closex{
+    position:absolute;top:18px;right:18px;width:34px;height:34px;border-radius:var(--radius);
+    border:1px solid var(--line);background:var(--card);cursor:pointer;
+    font-size:17px;color:var(--ink-2);line-height:1;display:flex;align-items:center;justify-content:center;
+  }
+  .closex:hover{background:#fff;color:var(--ink);}
+  .closex:focus-visible{outline:2px solid var(--ink);outline-offset:2px;}
+  .detail-body{padding:20px 24px 30px;overflow-y:auto;flex:1;}
+  .dsec{margin-bottom:20px;}
+  .dsec h3{
+    font-family:"Calibri","Carlito",system-ui,sans-serif;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--ink-3);margin:0 0 8px;font-weight:600;
+  }
+  .dsec p{margin:0;font-size:14px;color:var(--ink);line-height:1.5;}
+  .dsec .said{font-style:italic;color:var(--ink);border-left:2px solid var(--line-strong);padding-left:12px;}
+  .dchips{display:flex;flex-direction:column;gap:7px;}
+  .dchip{display:flex;align-items:center;gap:9px;font-size:13.5px;}
+  .dchip .cd{width:9px;height:9px;border-radius:50%;flex:none;}
+  .dchip .tg{font-family:"Consolas",ui-monospace,monospace;font-size:10px;font-weight:600;flex:none;width:18px;text-align:center;border-radius:3px;padding:1px 0;}
+  .tg-v{background:var(--v-bg);color:var(--v-tx);border:1px solid var(--v-bd);} .dchip.k-v .cd{background:var(--v-dot);}
+  .tg-a{background:var(--a-bg);color:var(--a-tx);border:1px solid var(--a-bd);} .dchip.k-a .cd{background:var(--a-dot);}
+  .tg-k{background:var(--k-bg);color:var(--k-tx);border:1px solid var(--k-bd);} .dchip.k-k .cd{background:var(--k-dot);}
+  .dnote{
+    background:#FBEFEB;border:1px solid #E7C3B8;border-radius:var(--radius);padding:11px 13px;
+    font-size:13px;color:#7A3320;line-height:1.45;margin-top:4px;
+  }
+  .dnote b{color:#5E2616;}
+
+  footer.foot{margin-top:24px;font-size:12px;color:var(--ink-3);line-height:1.6;}
+  footer.foot b{color:var(--ink-2);font-weight:600;}
+
+  @media (prefers-reduced-motion:reduce){
+    *{transition:none !important;}
+  }
+
+  /* Innovation / Produktion: attribut på Implementation */
+  .ip-note{
+    margin-top:12px;padding-top:11px;border-top:1px solid var(--line);
+    font-size:12.5px;color:var(--ink-2);line-height:1.45;
+  }
+  .ip-note b{color:var(--ink);font-weight:600;}
+  .ip-pair{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:10px;}
+  .ip-card{border:1px solid;border-radius:var(--radius);padding:9px 11px;font-size:13px;line-height:1.4;}
+  .ip-card b{display:block;margin-bottom:2px;}
+  .ip-card span{color:inherit;opacity:.85;}
+  .ip-innov{background:#EDF3EF;border-color:#BFD6C4;color:#2C5A3A;}
+  .ip-prod{background:#ECF0F4;border-color:#BCC8D4;color:#2B4866;}
+
+  /* Presentationsläge: bara kartan syns */
+  #presentExit{
+    display:none;position:fixed;right:18px;bottom:18px;z-index:60;
+    font-family:"Calibri","Carlito",system-ui,sans-serif;font-size:12px;font-weight:600;letter-spacing:.04em;
+    background:var(--ink);color:#fff;border:none;border-radius:var(--radius);padding:11px 16px;cursor:pointer;
+    box-shadow:0 6px 22px rgba(21,33,43,.22);
+  }
+  #presentExit:hover{opacity:.9;}
+  body.present .masthead,
+  body.present .p-axes,
+  body.present .toolbar,
+  body.present .foot,
+  body.present .swipe-hint{display:none !important;}
+  body.present .wrap{max-width:none;padding:16px 22px;}
+  body.present .meta{grid-template-columns:1fr;margin:0 0 12px;}
+  body.present .colhead .ch-gloss,
+  body.present .rowlabel .rl-gloss{display:none;}
+  body.present .colhead .ch-name{font-size:19px;}
+  body.present .rowlabel .rl-name{font-size:16px;}
+  body.present .chip{font-size:13px;padding:5px 9px;}
+  body.present .cell{padding:9px 10px;}
+  body.present #presentExit{display:flex;}
+
+  /* ---- Print: ryms på en liggande A4 ---- */
+  @media print{
+    @page{size:A4 landscape;margin:7mm;}
+    body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+    .wrap{max-width:none;padding:0;}
+    .toolbar,.scrim,.detail,#presentExit,.swipe-hint,.modebar,.mode-hint{display:none !important;}
+    header.masthead{margin-bottom:5px;}
+    .kicker{display:none;}
+    h1{font-size:17px;margin-bottom:3px;}
+    .thesis{font-size:8.5px;max-width:none;}
+    .uses{font-size:8px;max-width:none;padding-top:4px;margin-top:4px;}
+    .gradekey{font-size:7.5px;gap:3px 12px;margin:0 0 5px;}
+    .gradekey .gk-dot{width:9px;height:9px;}
+    .meta{grid-template-columns:1.25fr 1fr;gap:8px;margin:5px 0 6px;}
+    .panel{padding:6px 8px;}
+    .panel h2{font-size:8px;margin-bottom:4px;}
+    .axis-row{margin:2.5px 0;} .axis-row p{font-size:8px;line-height:1.3;} .axis-tag{font-size:7.5px;min-width:50px;padding:1px 5px;}
+    .legend-item{margin:3px 0;} .legend-item .lt{font-size:8px;line-height:1.3;} .swatch{width:13px;height:13px;}
+    .ip-note{margin-top:5px;padding-top:4px;font-size:7.5px;}
+    .grid-scroll{overflow:visible;}
+    .grid{grid-template-columns:118px 1fr 1fr 1fr;page-break-inside:avoid;min-width:0;}
+    .cap.corner,.cap.rowlabel{position:static;box-shadow:none;}
+    .cap{padding:5px 7px;}
+    .colhead .ch-code{font-size:7.5px;} .colhead .ch-name{font-size:10px;} .colhead .ch-gloss{font-size:7.5px;}
+    .rowlabel .rl-name{font-size:9px;} .rowlabel .rl-gloss{font-size:7px;} .rowlabel .rl-code{font-size:7px;padding:0 3px;}
+    .cell{min-height:0;padding:4px 5px;gap:3px;}
+    .cell-top{min-height:0;margin-bottom:0;gap:5px;}
+    .cstat{width:10px;height:10px;border-width:1px;}
+    .tier{gap:3px;}
+    .chip{font-size:7.5px;padding:1.5px 4px;line-height:1.2;} .chip .cd{width:4px;height:4px;}
+    .tier-div{margin:2px 0 0;} .tier-div span{font-size:6.5px;}
+    .tier-empty{font-size:9px;}
+    .cell .coord{display:none;}
+    footer.foot{font-size:7px;margin-top:5px;line-height:1.35;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="masthead">
+    <p class="kicker">samtal · aktivitet · status · v1</p>
+    <h1>Lägeskartan</h1>
+    <p class="thesis">Två personer säger &bdquo;AI&rdquo; men står på olika koordinater. Den ena bygger en app på golvet, den andra sätter strategi för försvarssektorn. <b>Peka på rutan du står i, så slutar ni prata förbi varandra.</b></p>
+    <p class="uses"><b>Två sätt att använda kartan.</b> &nbsp;<b>Var är samtalet:</b> peka ut var en AI-fråga hör hemma: vilken nivå, vilket läge. &nbsp;<b>Aktivitet &amp; status:</b> inventera vad vi faktiskt gör i varje ruta och sätt status grön, gul eller röd.</p>
+  </header>
+
+  <div class="meta">
+    <div class="panel p-axes">
+      <h2>Två axlar att peka på</h2>
+      <div class="axis-row">
+        <span class="axis-tag">Lodrätt ↑</span>
+        <p><b>Höjd / mandat.</b> Hur långt bär det du säger? Från allians (NATO) längst upp till den enskilda individen längst ner. Högre upp = bredare räckvidd och längre tidshorisont.</p>
+      </div>
+      <div class="axis-row">
+        <span class="axis-tag">Vågrätt →</span>
+        <p><b>Styra → Genomföra.</b> Från att sätta riktning och regler (vänster), via att planera och möjliggöra (mitten), till det praktiska utförandet (höger). Alla tre är lika viktiga.</p>
+      </div>
+      <div class="axis-row">
+        <span class="axis-tag">I rutan</span>
+        <p><b>Två nivåer i rutan, delade av en linje.</b> Ovanför linjen: <b>verksamhet</b>, det icke-tekniska (utbildning, policy, styrning). Under linjen: <b>teknik</b> (arkitektur och implementation). På tekniken kan bygget vara <b>innovation</b> (utforska) eller <b>produktion</b> (drift, säkerhet).</p>
+      </div>
+    </div>
+    <div class="panel p-key">
+      <h2>Färgerna: sorts arbete</h2>
+      <div class="legend-item">
+        <span class="swatch sw-v"></span>
+        <span class="lt"><b>Verksamhet</b><span>Styrning, beslut, krav, prioritering, lärande. Inget tekniskt byggs.</span></span>
+      </div>
+      <div class="legend-item">
+        <span class="swatch sw-a"></span>
+        <span class="lt"><b>Arkitektur</b><span>Bestäm hur något ska byggas. Inget byggs än.</span></span>
+      </div>
+      <div class="legend-item">
+        <span class="swatch sw-k"></span>
+        <span class="lt"><b>Implementation</b><span>Bygga, konfigurera, integrera, testa, driftsätta, förvalta.</span></span>
+      </div>
+      <p class="ip-note"><b>På Implementation, fråga alltid:</b> Innovation (experiment, PoC, prototyp) eller Produktion (drift, förvaltning, SLA, säkerhet)? Samma ruta, helt olika krav.</p>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <button class="print-btn" onclick="enterPresent()">Presentera (helskärm)</button>
+    <button class="print-btn" onclick="saveImage()">Spara bild (PNG)</button>
+    <button class="print-btn" onclick="window.print()">Skriv ut (A4/A3 liggande)</button>
+  </div>
+
+  <div class="modebar" role="tablist" aria-label="Två vyer">
+    <button class="modebtn" data-mode="lage" role="tab">Var är samtalet</button>
+    <button class="modebtn active" data-mode="aktivitet" role="tab">Aktivitet &amp; status</button>
+    <button class="modebtn clear-pins" id="clearPins" hidden>Rensa</button>
+  </div>
+  <p class="mode-hint" id="modeHint"></p>
+  <div class="gradekey" id="gradeKey" hidden>
+    <span class="gk"><span class="gk-dot d-g"></span>Grön: aktivitet finns och räcker just nu</span>
+    <span class="gk"><span class="gk-dot d-y"></span>Gul: finns men behöver stärkas eller följas upp</span>
+    <span class="gk"><span class="gk-dot d-r"></span>Röd: ingen eller låg aktivitet, eller medvetet ej prioriterat</span>
+    <span class="gk-note">Röd betyder inte alltid problem. På vissa nivåer är det rätt att inte prioritera.</span>
+  </div>
+
+  <div class="swipe-hint" aria-hidden="true">Svep i sidled för att se alla kolumner →</div>
+  <div class="grid-scroll">
+    <div class="grid" id="grid" role="grid" aria-label="Lägeskartan"></div>
+  </div>
+
+  <footer class="foot">
+    <b>Så använder du den i ett möte:</b> Be var och en peka på rutan de tänker på. Olika kolumner betyder att en styr medan en annan bygger; samma kolumn men olika höjd betyder &bdquo;samma sak&rdquo; på olika nivåer. &nbsp;·&nbsp; <b>Teknisk nivå är en egen nivå i rutan:</b> på myndighetsnivå kan du peka på <span class="mono">C3 · Implementation</span> (bygga och koda appen) eller <span class="mono">C3 · Verksamhet</span> (utbilda om appen), samma höjd och kolumn, olika teknisk nivå. &nbsp;·&nbsp; Strukturen är domän-agnostisk; exemplen är fyllda med AI.
+  </footer>
+
+</div>
+
+<!-- Detail panel -->
+<div class="scrim" id="scrim" tabindex="-1"></div>
+<aside class="detail" id="detail" role="dialog" aria-modal="true" aria-labelledby="d-title">
+  <div class="detail-head">
+    <button class="closex" id="closex" aria-label="Stäng">✕</button>
+    <span class="detail-coord mono" id="d-coord"></span>
+    <h2 class="detail-title" id="d-title"></h2>
+    <p class="detail-sub" id="d-sub"></p>
+  </div>
+  <div class="detail-body" id="d-body"></div>
+</aside>
+
+<button id="presentExit" onclick="exitPresent()">✕ Avsluta presentation</button>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script>
+/* ---------------- Data ---------------- */
+const ROWS = [
+  {code:"INT", name:"Internationell", gloss:"NATO, EU, EDA (allians och samarbete)"},
+  {code:"NAT", name:"Nationell", gloss:"Regering, departement, Riksdag"},
+  {code:"MYN", name:"Myndighet", gloss:"Försvarsmakten, FOI m.fl. (verksledning)"},
+  {code:"STB", name:"Stab / VerkO", gloss:"Stab styr & stödjer ‖ verksamhetsområdet levererar"},
+  {code:"ENH", name:"Enhet / Sektion", gloss:"Avgränsat ansvarsområde"},
+  {code:"GRP", name:"Grupp", gloss:"Linje: chef + medarbetare"},
+  {code:"TEM", name:"Team", gloss:"Tvärfunktionellt (skär över grupper)"},
+  {code:"IND", name:"Individ", gloss:"Den enskilda personen"},
+];
+const COLS = [
+  {key:"A", name:"Styra", gloss:"Sätta riktning, policy och regelverk"},
+  {key:"B", name:"Möjliggöra", gloss:"Planera, bygga förmåga, välja arkitektur & ramverk"},
+  {key:"C", name:"Genomföra", gloss:"Bygga, konfigurera, köra och leverera"},
+];
+
+// chips: [text, tag]  tag in V|A|K
+const CELLS = {
+  "INT-A":{chips:[["NATO:s principer för ansvarsfull AI","V"],["EU AI Act-klassning: obs militärt undantag","V"],["Standard/policy för säker mjukvaruutveckling (allierad)","A"]],
+    samtal:"Vilka principer ska binda alliansens medlemmar när AI används i militära system?",
+    leverans:"Principer, deklarationer, gemensamma policydokument.", roller:"NATO-organ, nationella representanter, juridik."},
+  "INT-B":{chips:[["Interoperabilitet för AI mellan allierade","A"],["Gemensamma ramverk för datadelning","A"]],
+    samtal:"Hur får vi allierades AI-system att fungera ihop över nationsgränser?",
+    leverans:"Standarder (STANAG-liknande), referensarkitekturer.", roller:"Standardiseringsgrupper, systemarkitekter."},
+  "INT-C":{sparse:true, chips:[["Allierade övningar med AI-stött beslutsstöd","V"]],
+    samtal:"Hur prövar vi AI-stött beslutsstöd i en gemensam övning?",
+    leverans:"Övningsupplägg, scenarier.", roller:"Övningsledning, operativ personal."},
+
+  "NAT-A":{chips:[["Nationell AI-strategi för totalförsvaret","V"],["Reglering av autonoma system","V"],["Säkerhetsskyddslagen (2018:585)","V"]],
+    samtal:"Vad är Sveriges ambition med AI i totalförsvaret, och vad ska lagstiftas?",
+    leverans:"Nationell strategi, lagförslag, regleringsbrev.", roller:"Regering, departement, myndighetsledningar."},
+  "NAT-B":{chips:[["Suverän beräkningskapacitet (compute)","A"],["Försörjningstrygghet för AI-modeller","V"]],
+    samtal:"Hur säkrar vi nationell tillgång till beräkningskraft och modeller över tid?",
+    leverans:"Satsningar, försörjningsplaner, investeringsbeslut.", roller:"Departement, myndigheter, industri."},
+  "NAT-C":{sparse:true, chips:[["Nationell övningsverksamhet med AI","V"]],
+    samtal:"Hur prövar vi AI nationellt i skarp övningsverksamhet?",
+    leverans:"Nationella övningar.", roller:"Försvarsmakten, samverkande myndigheter."},
+
+  "MYN-A":{chips:[["Myndighetens AI-policy och styrmodell","V"],["AI i upphandlingsregelverket","V"],["Myndighetens riktlinje för säker kodutveckling","A"]],
+    samtal:"Hur ska myndigheten styra och tillåta AI i sin egen verksamhet?",
+    leverans:"AI-policy, styrmodell, riktlinjer för upphandling.", roller:"Verksledning, jurister, säkerhet."},
+  "MYN-B":{chips:[["Kompetensprogram AI för medarbetare","V"],["Etablera säker AI-sandlåda","A"],["Governance-ramverk (ISO 42001 / IAPP)","V"]],
+    samtal:"Hur bygger vi förmåga och en säker miljö så att folk faktiskt kan använda AI?",
+    leverans:"Kompetensprogram, sandlåda/plattform, governance-ramverk.", roller:"HR, IT, säkerhet, arkitekter."},
+  "MYN-C":{chips:[["Utbildning om AI-appen för medarbetare","V"],["Pilot i en handläggningsprocess","V"],["Bygga och koda AI-applikationen","K"]],
+    samtal:"Vi gör något hands-on på myndighetsnivå kring AI-appen. Handlar mötet om att utbilda om den, eller att faktiskt bygga och koda den?",
+    leverans:"Antingen genomförd utbildning och pilot (icke-tekniskt) eller en byggd, körande applikation (tekniskt).", roller:"Utbildare och processägare för det icke-tekniska; utvecklare och arkitekter för det tekniska.",
+  },
+
+  "STB-A":{chips:[["Prioritera AI-initiativ i verksamhetsplanen","V"],["Sätta riskaptit för AI","V"],["KSF 3.1: bindande säkerhetskrav på system","A"]],
+    samtal:"Vilka AI-initiativ prioriterar vi i verksamhetsplanen, och vilken risk accepterar vi?",
+    leverans:"Verksamhetsplan, prioriteringar, riskaptit.", roller:"Stab, områdeschefer."},
+  "STB-B":{chips:[["Arkitekturprinciper för AI-system","A"],["Ramverk för kodutveckling","A"],["Plattformsval (vLLM / ROCm)","A"]],
+    samtal:"Vilka arkitekturprinciper och vilket ramverk ska styra hur våra team bygger?",
+    leverans:"Arkitekturprinciper, ramverk för kodutveckling, plattformsval.", roller:"Lösningsarkitekter, tech leads, säkerhet.",
+  },
+  "STB-C":{chips:[["Etablera CI/CD för AI-tjänster","K"],["Inkapsling av agenter (Landlock, seccomp, egress)","K"]],
+    samtal:"Hur sätter vi upp pipelines och inramning så att teamen kan leverera säkert?",
+    leverans:"CI/CD, sandboxing, egress-allowlists.", roller:"Plattformsteam, DevSecOps."},
+
+  "ENH-A":{chips:[["Balans teknisk skuld vs ny funktion","V"],["Prioritera enhetens backlog","V"]],
+    samtal:"Hur väger vi teknisk skuld mot ny funktion på enheten?",
+    leverans:"Prioriterad backlog, beslut.", roller:"Enhetschef, tech lead."},
+  "ENH-B":{chips:[["Välja RAG-arkitektur (på papper)","A"],["Definiera MCP-tool-scoping","A"],["MITRE ATLAS: hotmodellering AI","A"]],
+    samtal:"Vilken RAG-arkitektur och vilken verktygsavgränsning väljer vi?",
+    leverans:"Arkitekturskiss, designbeslut.", roller:"Arkitekt, seniora utvecklare."},
+  "ENH-C":{chips:[["Bygga integrationer & delkomponenter","K"]],
+    samtal:"Vi bygger integrationerna och delkomponenterna nu.",
+    leverans:"Integrationer, komponenter, tester.", roller:"Utvecklare."},
+
+  "GRP-A":{chips:[["Gruppens arbetssätt & kvalitetskrav","V"]],
+    samtal:"Vilka arbetssätt och kvalitetskrav gäller i gruppen?",
+    leverans:"Arbetssätt, definition of done, kvalitetskrav.", roller:"Gruppchef, medarbetare."},
+  "GRP-B":{chips:[["Välja bibliotek & mönster","A"]],
+    samtal:"Vilka bibliotek och mönster använder vi?",
+    leverans:"Tekniska val, mönsterbibliotek.", roller:"Utvecklare."},
+  "GRP-C":{chips:[["Implementera tilldelade uppgifter","K"]],
+    samtal:"Vi implementerar de tilldelade uppgifterna.",
+    leverans:"Kod, pull requests.", roller:"Utvecklare."},
+
+  "TEM-A":{chips:[["Teamets policy för AI-verktyg","V"]],
+    samtal:"Vad är teamets egen överenskommelse för hur vi använder AI-verktyg?",
+    leverans:"Arbetsöverenskommelse, riktlinjer.", roller:"Teammedlemmar."},
+  "TEM-B":{chips:[["Välja RAG-approach & utvärderingsmetod","A"],["OWASP Top 10 LLM: kända AI-sårbarheter","A"]],
+    samtal:"Vilken RAG-approach kör vi, och hur utvärderar vi att den är bra nog?",
+    leverans:"Approach-beslut, utvärderingsmetod.", roller:"Team, ev. arkitekt."},
+  "TEM-C":{chips:[["Bygga RAG-plattformen, koda & deploya","K"],["Modellintegritet: sleeper agents (proveniens, test)","K"]],
+    samtal:"Vi bygger RAG-plattformen, skriver koden och deployar den.",
+    leverans:"Körande tjänst, kod, deploy.", roller:"Utvecklare i teamet.",
+  },
+
+  "IND-A":{chips:[["Egen kompetensutvecklingsplan","V"]],
+    samtal:"Vad ska jag utveckla i min egen kompetens?",
+    leverans:"Utvecklingsplan.", roller:"Du själv, chef."},
+  "IND-B":{chips:[["Lära ett ramverk, prototypa en idé","A"]],
+    samtal:"Jag lär mig ett ramverk och prototypar en idé.",
+    leverans:"Prototyp, lärande.", roller:"Du själv."},
+  "IND-C":{chips:[["Skriva en funktion, felsöka, vibe-koda","K"]],
+    samtal:"Jag skriver funktionen och felsöker.",
+    leverans:"Kod, fix.", roller:"Du själv."},
+};
+
+const TAGNAME = {V:"Verksamhet", A:"Arkitektur & ramverk", K:"Implementation"};
+
+/* ---------------- Render grid ---------------- */
+const grid = document.getElementById("grid");
+
+function chipHTML(text, tag){
+  const c = tag.toLowerCase();
+  return `<span class="chip chip-${c}"><span class="cd"></span>${text}</span>`;
+}
+function cellChipsHTML(chips){
+  const order = {A:0, K:1};
+  const nonTech = chips.filter(c=>c[1]==="V");
+  const tech = chips.filter(c=>c[1]!=="V").sort((a,b)=>order[a[1]]-order[b[1]]); // A (bryggan) före K
+  const ntHTML = nonTech.length ? nonTech.map(c=>chipHTML(c[0],c[1])).join("") : `<span class="tier-empty">·</span>`;
+  const tHTML  = tech.length    ? tech.map(c=>chipHTML(c[0],c[1])).join("")    : `<span class="tier-empty">·</span>`;
+  // Teknisk nivå finns alltid: icke-tekniskt över linjen, tekniskt under.
+  return `<div class="tier">${ntHTML}</div>`
+       + `<span class="tier-div"><span>teknisk nivå</span></span>`
+       + `<div class="tier">${tHTML}</div>`;
+}
+
+// corner
+grid.insertAdjacentHTML("beforeend",
+  `<div class="cap corner"><span class="c-y">↑ Höjd / mandat</span><span class="c-x">Styra → Genomföra →</span></div>`);
+// column headers
+COLS.forEach(col=>{
+  grid.insertAdjacentHTML("beforeend",
+    `<div class="cap colhead x-${col.key.toLowerCase()}">
+       <span class="ch-code">${col.key} · ${col.name.toUpperCase()}</span>
+       <span class="ch-name">${col.name}</span>
+       <span class="ch-gloss">${col.gloss}</span>
+     </div>`);
+});
+// rows
+const VIEW = {AKT:'aktivitet', LAGE:'lage'};
+let viewMode = VIEW.AKT;
+const pins = new Set();
+const cells = {};
+ROWS.forEach((row, ri)=>{
+  grid.insertAdjacentHTML("beforeend",
+    `<div class="cap rowlabel">
+       <span class="rl-top"><span class="rl-code">${row.code}</span><span class="rl-name">${row.name}</span></span>
+       <span class="rl-gloss">${row.gloss}</span>
+     </div>`);
+  COLS.forEach((col, ci)=>{
+    const id = `${row.code}-${col.key}`;
+    const data = CELLS[id] || {chips:[]};
+    const coord = `${col.key}${ri+1}`;
+    const cls = ["cell","col-"+col.key.toLowerCase()];
+    if(data.sparse) cls.push("sparse");
+    const btn = document.createElement("button");
+    btn.className = cls.join(' ');
+    btn.dataset.id = id; btn.dataset.coord = coord;
+    btn.setAttribute("aria-label", `${coord}: ${row.name}, ${col.name}`);
+    grid.appendChild(btn);
+    cells[id] = {el:btn, data, row, col, ci, coord};
+  });
+});
+
+function cellInner(c){
+  const id = c.row.code+'-'+c.col.key;
+  const coordSpan = `<span class="coord mono">${c.coord}</span>`;
+  let top = '';
+  if(viewMode===VIEW.AKT){
+    const stat = `<span class="cstat g-${grades[id]||'none'}" data-id="${id}" title="Tryck för att gradera täckning: grön → gul → röd"></span>`;
+    top = `<div class="cell-top">${stat}</div>`;
+  }
+  return coordSpan + top + cellChipsHTML(c.data.chips||[]);
+}
+function applyMode(){
+  Object.values(cells).forEach(c=>{
+    c.el.classList.toggle('m-lage', viewMode===VIEW.LAGE);
+    c.el.classList.toggle('pinned', viewMode===VIEW.LAGE && pins.has(c.el.dataset.id));
+    c.el.innerHTML = cellInner(c);
+  });
+  document.querySelectorAll('.modebtn[data-mode]').forEach(b=>
+    b.classList.toggle('active', b.dataset.mode===viewMode));
+  const clr = document.getElementById('clearPins');
+  if(clr) clr.hidden = (viewMode!==VIEW.LAGE);
+  const gk = document.getElementById('gradeKey');
+  if(gk) gk.hidden = (viewMode!==VIEW.AKT);
+  const hint = document.getElementById('modeHint');
+  if(hint) hint.innerHTML = {
+    [VIEW.LAGE]:`Tryck på rutorna där deltagarna står, så syns glappet mellan dem direkt. Varje ruta har en koordinat, t.ex. <span class="mono">C3</span>.`,
+    [VIEW.AKT]:`Klicka på pluppen i rutan för att sätta status, och klicka i själva rutan för en kort förklaring och exempel. Varje ruta har en koordinat, t.ex. <span class="mono">C3</span>.`
+  }[viewMode];
+}
+function setMode(m){ viewMode=m; applyMode(); }
+function togglePin(id){ pins.has(id) ? pins.delete(id) : pins.add(id); applyMode(); }
+function clearPins(){ pins.clear(); applyMode(); }
+
+const grades = {};
+function cycleGrade(id){
+  const seq = {none:'g', g:'y', y:'r', r:'none'};
+  const nxt = seq[grades[id]||'none'];
+  if(nxt==='none') delete grades[id]; else grades[id]=nxt;
+  applyMode();
+}
+
+/* ---------------- Detail panel ---------------- */
+const scrim = document.getElementById("scrim");
+const detail = document.getElementById("detail");
+let lastFocused = null;
+
+function rowIndexFromCode(code){ return ROWS.findIndex(r=>r.code===code); }
+
+function openDetail(id, coord){
+  const [rcode, ckey] = id.split("-");
+  const row = ROWS.find(r=>r.code===rcode);
+  const col = COLS.find(c=>c.key===ckey);
+  const d = CELLS[id] || {chips:[], samtal:"", leverans:"", roller:""};
+
+  document.getElementById("d-coord").textContent = coord;
+  document.getElementById("d-title").textContent = `${row.name} · ${col.name}`;
+  document.getElementById("d-sub").textContent = "";
+
+  const betyder = {
+    A: "Här bestämmer man riktningen och reglerna. Man säger hur det ska vara, men gör det inte själv ännu.",
+    B: "Här planerar man och gör det möjligt för andra att jobba. Man väljer verktyg, miljöer och hur saker ska byggas.",
+    C: "Här utförs det praktiska arbetet: bygga, konfigurera, köra och förvalta."
+  }[col.key];
+
+  const chips = d.chips || [];
+  const harVerks = chips.some(c=>c[1]==="V");
+  const harTek   = chips.some(c=>c[1]!=="V");
+  const harImpl  = chips.some(c=>c[1]==="K");
+  const teknikrad = (harVerks && harTek)
+    ? `<p class="d-split">Samma sak kan vara <b>Verksamhet</b> (styrning, beslut, krav) eller tekniskt arbete: <b>Arkitektur</b> (hur det ska byggas) och <b>Implementation</b> (bygga, konfigurera, driftsätta).</p>`
+    : "";
+
+  const exList = chips.length
+    ? chips.map(c=>`<div class="dchip k-${c[1].toLowerCase()}"><span class="cd"></span>${c[0]}</div>`).join("")
+    : `<p class="d-empty">Nästan ingen jobbar här.</p>`;
+
+  const ipBlock = harImpl
+    ? `<div class="dsec"><h3>Innovation eller produktion?</h3>
+         <p>När något byggs här, fråga vilket ni menar. Det avgör kraven helt.</p>
+         <div class="ip-pair">
+           <div class="ip-card ip-innov"><b>Innovation</b><span>Experiment, PoC, prototyp, utforska.</span></div>
+           <div class="ip-card ip-prod"><b>Produktion</b><span>Drift, förvaltning, SLA, säkerhet, livscykel.</span></div>
+         </div></div>`
+    : "";
+
+  const body = `
+    <div class="dsec"><h3>Vad det betyder</h3><p>${betyder}</p>${teknikrad}</div>
+    <div class="dsec"><h3>Exempel</h3><div class="dchips">${exList}</div></div>
+    ${ipBlock}
+  `;
+  document.getElementById("d-body").innerHTML = body;
+  document.getElementById("d-body").scrollTop = 0;
+
+  scrim.classList.add("open");
+  detail.classList.add("open");
+  lastFocused = document.activeElement;
+  document.getElementById("closex").focus();
+}
+function closeDetail(){
+  scrim.classList.remove("open");
+  detail.classList.remove("open");
+  if(lastFocused) lastFocused.focus();
+}
+
+grid.addEventListener("click", e=>{
+  const stat = e.target.closest(".cstat");
+  if(stat){ cycleGrade(stat.dataset.id); return; }
+  const btn = e.target.closest(".cell");
+  if(!btn) return;
+  if(viewMode===VIEW.LAGE){ togglePin(btn.dataset.id); return; }
+  openDetail(btn.dataset.id, btn.dataset.coord);
+});
+document.getElementById("closex").addEventListener("click", closeDetail);
+scrim.addEventListener("click", closeDetail);
+
+document.querySelectorAll('.modebtn[data-mode]').forEach(b=>
+  b.addEventListener('click', ()=>setMode(b.dataset.mode)));
+document.getElementById('clearPins').addEventListener('click', clearPins);
+applyMode();
+
+/* ---------------- Presentationsläge ---------------- */
+function enterPresent(){
+  document.body.classList.add("present");
+  const el = document.documentElement;
+  if(el.requestFullscreen){ el.requestFullscreen().catch(()=>{}); }
+}
+function exitPresent(){
+  document.body.classList.remove("present");
+  if(document.fullscreenElement && document.exitFullscreen){ document.exitFullscreen().catch(()=>{}); }
+}
+document.addEventListener("fullscreenchange", ()=>{
+  if(!document.fullscreenElement) document.body.classList.remove("present");
+});
+
+/* ---------------- Spara bild ---------------- */
+function saveImage(){
+  if(typeof html2canvas !== 'function'){ alert('Bildmotorn kunde inte laddas. Kontrollera nätverket, eller använd Skriv ut och spara som PDF.'); return; }
+  document.body.classList.add('capturing');
+  const target = document.querySelector('.wrap');
+  html2canvas(target, {backgroundColor:'#EDF0F3', scale:2, useCORS:true, logging:false}).then(canvas=>{
+    document.body.classList.remove('capturing');
+    const link = document.createElement('a');
+    link.download = 'lageskartan.png';
+    link.href = canvas.toDataURL('image/png');
+    document.body.appendChild(link); link.click(); link.remove();
+  }).catch(()=>{
+    document.body.classList.remove('capturing');
+    alert('Kunde inte skapa bilden. Prova att öppna kartan i eget fönster, eller använd Skriv ut.');
+  });
+}
+
+document.addEventListener("keydown", e=>{
+  if(e.key!=="Escape") return;
+  if(detail.classList.contains("open")) closeDetail();
+  else if(document.body.classList.contains("present")) exitPresent();
+});
+</script>
+</body>
+</html>
